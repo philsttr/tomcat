@@ -126,7 +126,9 @@ public class SecureNioChannel extends NioChannel {
     protected boolean flush(ByteBuffer buf) throws IOException {
         int remaining = buf.remaining();
         if (remaining > 0) {
-            return (sc.write(buf) >= remaining);
+            int written = sc.write(buf);
+            log.trace(String.format("SecureNioChannel.flush(ByteBuffer) - write ciphertext to socket - beforeRemaining=%s written=%s afterRemaining=%s", remaining, written, buf.remaining()));
+            return (written >= remaining);
         } else {
             return true;
         }
@@ -821,7 +823,11 @@ public class SecureNioChannel extends NioChannel {
     public int write(ByteBuffer src) throws IOException {
         checkInterruptStatus();
         if (src == this.netOutBuffer) {
-            return sc.write(src);
+            int beforeRemaining = src.remaining();
+            int written = sc.write(src);
+            int afterRemaining = src.remaining();
+            log.trace(String.format("SecureNioChannel.write(ByteBuffer) - write ciphertext to socket -  beforeRemaining=%s written=%s afterRemaining=%s", beforeRemaining, written, afterRemaining));
+            return written;
         } else {
             // Are we closing or closed?
             if (closing || closed) {
@@ -838,6 +844,8 @@ public class SecureNioChannel extends NioChannel {
                 return 0;
             }
 
+            int preSrcRemaining = src.remaining();
+
             // The data buffer is empty, we can reuse the entire buffer.
             netOutBuffer.clear();
 
@@ -846,6 +854,7 @@ public class SecureNioChannel extends NioChannel {
             needHandshakeWrap = false;
             // The number of bytes written
             int written = result.bytesConsumed();
+            log.trace(String.format("SecureNioChannel.write(ByteBuffer) - write plaintext to ciphertext - beforeRemaining=%s written=%s afterRemaining=%s", preSrcRemaining, written, src.remaining()));
             netOutBuffer.flip();
 
             if (result.getStatus() == Status.OK) {
@@ -882,6 +891,7 @@ public class SecureNioChannel extends NioChannel {
         SSLEngineResult result = sslEngine.wrap(srcs, offset, length, netOutBuffer);
         // The number of bytes written
         int written = result.bytesConsumed();
+        log.trace(String.format("SecureNioChannel.write(ByteBuffer[], int, int) - write plaintext to ciphertext - written=%s", written));
         netOutBuffer.flip();
 
         if (result.getStatus() == Status.OK) {
